@@ -9,9 +9,10 @@
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE)、[CTranslate2](https://github.com/OpenNMT/CTranslate2/blob/master/LICENSE) 和 [PyAV](https://github.com/PyAV-Org/PyAV/blob/main/LICENSE.txt)
 - [OpenCC 的 Python 实现](https://github.com/yichen0831/opencc-python)
 - [Playwright](https://github.com/microsoft/playwright-python/blob/main/LICENSE) 及 Chromium，浏览器发行目录带有第三方声明。
-- [yt-dlp Windows 二进制发行包](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26)，[第三方许可](https://github.com/yt-dlp/yt-dlp/blob/2026.10.26/THIRD_PARTY_LICENSES.txt)。
+- YouTube 下载使用 [yt-dlp 2026.11.23](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23) 和 [yt-dlp-ejs](https://github.com/yt-dlp/ejs)。Windows 可执行文件包含 EJS，具体许可见 [yt-dlp 第三方许可](https://github.com/yt-dlp/yt-dlp/blob/2026.11.23/THIRD_PARTY_LICENSES.txt)。
 - FFmpeg / ffprobe 使用 BtbN 的 Windows LGPL v3 构建 `n8.1.3-32-g760d10603e-20261102`，许可证见工具目录的 `LICENSE.txt`，构建配置与工具 SHA256 见 `licenses/manifest.json`。[对应 FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/760d10603e) · [构建脚本](https://github.com/BtbN/FFmpeg-Builds)。
 - Noto Sans SC 字体采用 SIL Open Font License 1.1，随字体保存 `OFL-Noto.txt`；源码位于 [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)。
+- 网页版使用 [Google Fonts 的 Noto Sans SC 可变字体](https://github.com/google/fonts/tree/main/ofl/notosanssc)，按网页界面字符子集化为 WOFF2，许可正文保存在 `web/static/OFL-Noto.txt`。
 
 ## video2text MIT 许可
 

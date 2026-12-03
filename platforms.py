@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -35,8 +36,13 @@ MESSAGES = {
     "save": "文案已生成，保存失败。请更换目录或检查权限和磁盘空间。",
     "unexpected": "处理遇到异常。请重试该条素材。",
     "video_save": "视频已下载，保存失败。请更换目录或检查权限和磁盘空间。",
-    "video_local": "保存视频任务需要抖音或 B 站链接。",
-    "cache_missing": "视频缓存已丢失，请重试以重新下载。",
+    "download_save": "下载结果保存失败。请更换目录或检查权限和磁盘空间。",
+    "video_local": "下载任务需要网络视频链接。",
+    "cache_missing": "下载缓存已丢失，请重试以重新下载。",
+    "no_subtitle": "这条视频没有可下载的平台字幕。可到「文案提取」用语音生成字幕。",
+    "collection": "合集目录读取失败，请检查链接或稍后重试。",
+    "collection_limit": "合集素材数量超过本次可处理上限，请缩小范围或调整上限。",
+    "collection_empty": "该合集没有可读取的视频，可能已删除或限制访问。",
 }
 
 
@@ -58,6 +64,9 @@ class Media:
     ref: str
     duration: float | None = None
     error: str = ""
+    collection_key: str = ""
+    collection_title: str = ""
+    collection_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -102,6 +111,7 @@ class Platforms:
         self.ytdlp = ytdlp
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": UA})
+        self._resolve_context = threading.local()
 
     def get_json(self, url, **kwargs):
         for attempt in range(2):
@@ -158,9 +168,22 @@ class Platforms:
         host = parsed.hostname or ""
         if parsed.username or parsed.password or parsed.port:
             raise MediaError("invalid")
+        context = getattr(self._resolve_context, "options", {})
+        from youtube import YOUTUBE_HOSTS, resolve_youtube
+        if host in YOUTUBE_HOSTS:
+            return [resolve_youtube(self, value, context.get("cancelled", lambda: False))]
+        if host_is(host, "bilibili.com", "b23.tv", "bili2233.cn"):
+            from collection_bilibili import is_bilibili_collection, resolve_bilibili_collection
+            if is_bilibili_collection(value):
+                return resolve_bilibili_collection(self, value, **context)
         if host_is(host, "douyin.com", "iesdouyin.com"):
+            from collection_douyin import is_douyin_collection, resolve_douyin_collection
+            if is_douyin_collection(value):
+                return resolve_douyin_collection(self, value, **context)
             if host == "v.douyin.com":
                 value = self.expand_short_link("https://" + parsed.netloc + parsed.path, "douyin.com", "iesdouyin.com")
+                if is_douyin_collection(value):
+                    return resolve_douyin_collection(self, value, **context)
             match = re.search(r"/(?:share/)?video/(\d+)", urlsplit(value).path)
             if not match:
                 raise MediaError("invalid")
@@ -178,6 +201,8 @@ class Platforms:
         if host_is(host, "bilibili.com", "b23.tv", "bili2233.cn"):
             if host_is(host, "b23.tv", "bili2233.cn"):
                 value = self.expand_short_link("https://" + parsed.netloc + parsed.path, "bilibili.com", "b23.tv", "bili2233.cn")
+                if is_bilibili_collection(value):
+                    return resolve_bilibili_collection(self, value, **context)
             parsed = urlsplit(value)
             match = re.search(r"/video/(BV[a-zA-Z0-9]+|av\d+)", parsed.path, re.I)
             if not match:
@@ -201,10 +226,22 @@ class Platforms:
                       f"https://www.bilibili.com/video/{data['bvid']}/?p={p['page']}", p.get("duration"))
                 for p in chosen
             ]
-        raise MediaError("invalid", "首版支持抖音、B 站和本地音视频文件。")
+        raise MediaError("invalid", "支持抖音、B 站、YouTube 和本地音视频文件。")
 
-    def resolve(self, text, folders, cancelled):
+    def resolve(self, text, folders, cancelled, *, progress=None, max_items=None):
+        if max_items is not None and (not isinstance(max_items, int) or max_items < 1):
+            raise ValueError("素材解析上限必须为正整数。")
+        previous = getattr(self._resolve_context, "options", {})
+        self._resolve_context.options = {"cancelled": cancelled, "progress": progress,
+                                         "max_items": min(max_items, 1000) if max_items is not None else 1000}
+        try:
+            return self._resolve_inputs(text, folders, cancelled, max_items)
+        finally:
+            self._resolve_context.options = previous
+
+    def _resolve_inputs(self, text, folders, cancelled, max_items):
         seen = set()
+        positions = {}
         items = []
         duplicates = 0
 
@@ -213,6 +250,12 @@ class Platforms:
             if cancelled():
                 raise Cancelled
             try:
+                from youtube import YOUTUBE_HOSTS, canonical_youtube
+                if value.lower().startswith(("http://", "https://")) and urlsplit(value).hostname in YOUTUBE_HOSTS:
+                    video_id, _url = canonical_youtube(value)
+                    if f"youtube:{video_id}" in seen:
+                        duplicates += 1
+                        return
                 resolved = self.resolve_one(value)
             except (MediaError, OSError, ValueError, requests.RequestException) as exc:
                 if isinstance(exc, requests.RequestException):
@@ -223,8 +266,18 @@ class Platforms:
             for item in resolved:
                 if item.key in seen:
                     duplicates += 1
+                    index = positions[item.key]
+                    existing = items[index]
+                    preferred = item if existing.error and not item.error else existing
+                    membership = existing if existing.collection_key else item
+                    items[index] = replace(preferred, collection_key=membership.collection_key,
+                                           collection_title=membership.collection_title,
+                                           collection_index=membership.collection_index)
                 else:
+                    if max_items is not None and len(items) >= max_items:
+                        raise MediaError("collection_limit", f"展开后超过 {max_items} 条素材，请分批导入。")
                     seen.add(item.key)
+                    positions[item.key] = len(items)
                     items.append(item)
 
         values = list(extract_inputs(text))
@@ -369,7 +422,7 @@ class Platforms:
         url = track.get("url") or ""
         if not url.startswith("https://"):
             return ""
-        with self.session.get(url, timeout=(7, 12), stream=True) as response:
+        with self.session.get(url, timeout=(7, 12), stream=True, **(track.get("request_options") or {})) as response:
             response.raise_for_status()
             data = response.raw.read(8 * 1024 * 1024 + 1, decode_content=True)
             if len(data) > 8 * 1024 * 1024:

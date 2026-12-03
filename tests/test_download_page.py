@@ -28,7 +28,7 @@ def test_page_contexts_and_parse_completion_are_independent(tmp_path, monkeypatc
     assert controller.inputs == [] and controller.folders == [] and controller.stage == 1
     entered, finish = Event(), Event()
 
-    def resolve(*_args):
+    def resolve(*_args, **_kwargs):
         entered.set()
         assert finish.wait(5)
         return [video_media], 0
@@ -89,3 +89,29 @@ def test_starting_download_batch_does_not_release_text_queue(tmp_path, monkeypat
     assert controller.downloadJobs[0]["status"] == "done"
     controller._pool.shutdown(wait=True)
     app.processEvents()
+
+
+def test_collection_can_start_while_other_import_page_is_parsing(tmp_path, monkeypatch):
+    app = QGuiApplication.instance() or QGuiApplication([])
+    controller = Controller(tmp_path)
+    controller.activateImport("download")
+    member = Media("douyin:123", "抖音", "合集成员", "https://www.douyin.com/video/123",
+                   collection_key="douyin:mix:1", collection_title="测试合集", collection_index=1)
+    controller._inputs = [member]
+    controller._stage = 2
+    controller._task = "resolve"
+    controller._resolving_kind = "transcribe"
+    scheduled = []
+    monkeypatch.setattr(controller, "schedule", lambda jobs: scheduled.extend(jobs))
+    try:
+        batch = controller.enqueueCollections(str(tmp_path), "medium", "both", "download", "720")
+        assert batch
+        rows = controller.store.list_jobs(batch)
+        assert len(rows) == 1 and scheduled == [rows[0]["id"]]
+        assert rows[0]["key"] == member.key and rows[0]["kind"] == "download"
+        assert controller._task == "resolve" and controller.resolvingKind == "transcribe"
+    finally:
+        controller._task = ""
+        controller._resolving_kind = ""
+        controller._pool.shutdown(wait=True)
+        app.processEvents()

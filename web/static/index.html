@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <script src="/assets/appearance-init.js?v=3"></script>
+  <meta name="description" content="片语视频内容工作台">
+  <title>片语 Pianyu · 视频内容工作台</title>
+  <link rel="icon" href="/assets/pianyu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/style.css?v=3">
+  <link rel="stylesheet" href="/assets/product.css?v=3">
+  <script src="/assets/router.js?v=3" defer></script>
+  <script src="/assets/product.js?v=4" defer></script>
+  <script src="/assets/app.js?v=4" defer></script>
+</head>
+<body class="marketing">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="site-header"><div class="header-inner">
+    <a class="brand" href="/" aria-label="片语首页"><img src="/assets/pianyu.svg" width="37" height="37" alt=""><span>片语<small>Pianyu</small></span></a>
+    <span class="console-header-title">内容工作台</span>
+    <nav class="marketing-nav" aria-label="产品导航"><a href="/" data-nav="home">首页</a><a href="/features" data-nav="features">产品能力</a><a href="/workflow" data-nav="workflow">使用流程</a><a href="/help" data-nav="help">帮助中心</a></nav>
+    <div class="header-actions"><button class="theme-toggle" data-action="theme" aria-label="切换外观" title="切换外观"></button><span class="public-access"><span class="status-dot"></span>当前免费开放</span><a href="/help" class="console-help">使用帮助</a><a href="/workspace" class="button header-cta">进入工作台<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow"></use></svg></a></div>
+  </div></header>
+  <div class="site-shell">
+    <aside class="sidebar" aria-label="工作台导航">
+      <div class="sidebar-title">我的工作空间</div>
+      <nav aria-label="主要导航">
+        <a href="/workspace" data-nav="extract"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#wave"></use></svg>文案提取</a>
+        <a href="/downloads" data-nav="download"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#download"></use></svg>视频下载</a>
+        <div class="sidebar-divider"></div>
+        <a href="/tasks" data-nav="queue"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"></use></svg>任务队列<span id="queue-count" class="nav-count" hidden>0</span></a>
+        <a href="/history" data-nav="history"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#folder"></use></svg>任务记录</a>
+        <a href="/settings" data-nav="settings"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#settings"></use></svg>设置</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="sidebar-tip"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#file"></use></svg><strong>让每一份素材有序可查</strong><p>任务自动保存，完成后可随时查看和导出。</p><a href="/history">查看任务记录 <span aria-hidden="true">→</span></a></div><a href="/" class="sidebar-home"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"></use></svg>返回产品首页</a></div>
+    </aside>
+    <main id="main" tabindex="-1"><div class="boot"><span class="spinner"></span>正在打开片语…</div></main>
+  </div>
+  <footer class="site-footer">
+    <div class="footer-main"><div class="footer-brand"><a class="brand" href="/"><img src="/assets/pianyu.svg" width="32" height="32" alt=""><span>片语<small>Pianyu</small></span></a><p>连接音视频素材与文字工作流。<br>让内容更易整理、查阅和使用。</p></div><div class="footer-column"><strong>产品</strong><a href="/features">产品能力</a><a href="/workflow">使用流程</a><a href="/workspace">视频文案提取</a><a href="/downloads">视频下载</a><a href="/history">任务与结果</a></div><div class="footer-column"><strong>支持</strong><a href="/help">使用帮助</a><a href="/privacy">隐私与数据</a><a href="https://github.com/xuange1016/video_to_text/issues" target="_blank" rel="noopener">问题反馈</a></div></div>
+    <div class="footer-bottom"><span>© 2026 片语 Pianyu</span><span id="privacy-note">任务与结果仅在当前浏览器会话中可见</span><a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" hidden></a></div>
+  </footer>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p>片语需要浏览器启用 JavaScript 才能提交素材和查看任务。</p></noscript>
+</body>
+</html>

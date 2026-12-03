@@ -79,7 +79,7 @@
     },
     {
       "name": "click",
-      "version": "8.5.0",
+      "version": "8.5.1",
       "scope": "runtime",
       "license_metadata": "BSD-3-Clause",
       "project_urls": [
@@ -90,7 +90,7 @@
         "Source, https://github.com/pallets/click/"
       ],
       "files": [
-        "python/click-8.5.0/click-8.5.0.dist-info/licenses/LICENSE.txt"
+        "python/click-8.5.1/click-8.5.1.dist-info/licenses/LICENSE.txt"
       ]
     },
     {
@@ -132,7 +132,7 @@
     },
     {
       "name": "filelock",
-      "version": "4.2.7",
+      "version": "4.2.9",
       "scope": "runtime",
       "license_metadata": "MIT",
       "project_urls": [
@@ -143,7 +143,7 @@
         "Tracker, https://github.com/tox-dev/filelock/issues"
       ],
       "files": [
-        "python/filelock-4.2.7/filelock-4.2.7.dist-info/licenses/LICENSE"
+        "python/filelock-4.2.9/filelock-4.2.9.dist-info/licenses/LICENSE"
       ]
     },
     {
@@ -623,7 +623,7 @@
     },
     {
       "name": "yt-dlp",
-      "version": "2026.10.26",
+      "version": "2026.11.23",
       "scope": "runtime",
       "license_metadata": "Unlicense",
       "project_urls": [
@@ -633,7 +633,21 @@
         "Funding, https://github.com/yt-dlp/yt-dlp/blob/master/Maintainers.md#maintainers"
       ],
       "files": [
-        "python/yt-dlp-2026.10.26/yt_dlp-2026.10.26.dist-info/licenses/LICENSE"
+        "python/yt-dlp-2026.11.23/yt_dlp-2026.11.23.dist-info/licenses/LICENSE"
+      ]
+    },
+    {
+      "name": "yt-dlp-ejs",
+      "version": "0.8.0",
+      "scope": "runtime",
+      "license_metadata": "Unlicense AND MIT AND ISC",
+      "project_urls": [
+        "Documentation, https://github.com/yt-dlp/ejs#readme",
+        "Issues, https://github.com/yt-dlp/ejs/issues",
+        "Source, https://github.com/yt-dlp/ejs"
+      ],
+      "files": [
+        "python/yt-dlp-ejs-0.8.0/yt_dlp_ejs-0.8.0.dist-info/licenses/LICENSE"
       ]
     }
   ],
@@ -676,16 +690,16 @@
     },
     {
       "name": "yt-dlp executable",
-      "version": "2026.10.26",
-      "sha256": "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d",
-      "source": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26"
+      "version": "2026.11.23",
+      "sha256": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+      "source": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23"
     }
   ],
   "files": [
     {
       "path": "chromium-1194/THIRD-PARTY-NOTICES.txt",
-      "sha256": "fef84772f67ba68c3f9b02983efcc8a110020cfe1456cf4285c9062d7de1d245",
-      "bytes": 14642739,
+      "sha256": "8ccf74839e6cc2474e2a17fd77286826aa59a4f7e0a6de52d7fc2bc765a36644",
+      "bytes": 14911545,
       "source": "bundled-browser:chrome://credits/ (all hidden license blocks included)"
     },
     {
@@ -696,32 +710,32 @@
     },
     {
       "path": "ffmpeg-760d10603e/COPYING.GPLv2",
-      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
-      "bytes": 18092,
+      "sha256": "189b1af95d661151e054cea10c91b3d754e4de4d3fecfb074c1fb29476f7167b",
+      "bytes": 18431,
       "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/760d10603e/COPYING.GPLv2"
     },
     {
       "path": "ffmpeg-760d10603e/COPYING.GPLv3",
-      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-      "bytes": 35147,
+      "sha256": "0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
+      "bytes": 35821,
       "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/760d10603e/COPYING.GPLv3"
     },
     {
       "path": "ffmpeg-760d10603e/COPYING.LGPLv2.1",
-      "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
-      "bytes": 26517,
+      "sha256": "37828f96b745455c387a19946bc005b5e0b7c4cef782bbd67e9de5130d7d0bdc",
+      "bytes": 27019,
       "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/760d10603e/COPYING.LGPLv2.1"
     },
     {
       "path": "ffmpeg-760d10603e/COPYING.LGPLv3",
-      "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
-      "bytes": 7651,
+      "sha256": "ea7d049c7705dc13afc202dd18e1827f3484f8212fd3fa7b82fc4a0c363432c9",
+      "bytes": 7816,
       "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/760d10603e/COPYING.LGPLv3"
     },
     {
       "path": "ffmpeg-760d10603e/CREDITS",
-      "sha256": "28ecc96d495fa5ad48c76739a8f8d2c8980548d7a171585a6eb3f27a9ac8e4a2",
-      "bytes": 277,
+      "sha256": "b246c101d72ef292c7799fb82f719c7fc9b223f017f56c1ed9b9f3b0256f2a5d",
+      "bytes": 283,
       "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/760d10603e/CREDITS"
     },
     {
@@ -797,10 +811,10 @@
       "source": "installed-wheel:charset-normalizer==3.5.2/charset_normalizer-3.5.2.dist-info/licenses/LICENSE"
     },
     {
-      "path": "python/click-8.5.0/click-8.5.0.dist-info/licenses/LICENSE.txt",
+      "path": "python/click-8.5.1/click-8.5.1.dist-info/licenses/LICENSE.txt",
       "sha256": "9a8ad106a394e853bfe21f42f4e72d592819a22805d991b5f3275029292b658d",
       "bytes": 1475,
-      "source": "installed-wheel:click==8.5.0/click-8.5.0.dist-info/licenses/LICENSE.txt"
+      "source": "installed-wheel:click==8.5.1/click-8.5.1.dist-info/licenses/LICENSE.txt"
     },
     {
       "path": "python/colorama-0.4.6/colorama-0.4.6.dist-info/licenses/LICENSE.txt",
@@ -810,8 +824,8 @@
     },
     {
       "path": "python/ctranslate2-4.8.5/LICENSE",
-      "sha256": "54aa79d9fe3c09e67a16dcd95b9e88676405a6ec174efda31036983cf7672ecb",
-      "bytes": 1115,
+      "sha256": "9c508db56103485f3f4985cd7793acd19e40692008e30af5d5b3426a11ad55ef",
+      "bytes": 1137,
       "source": "https://raw.githubusercontent.com/OpenNMT/CTranslate2/v4.8.5/LICENSE"
     },
     {
@@ -821,15 +835,15 @@
       "source": "installed-wheel:faster-whisper==1.2.1/faster_whisper-1.2.1.dist-info/LICENSE"
     },
     {
-      "path": "python/filelock-4.2.7/filelock-4.2.7.dist-info/licenses/LICENSE",
+      "path": "python/filelock-4.2.9/filelock-4.2.9.dist-info/licenses/LICENSE",
       "sha256": "608c89d5060ae9921adccf3236695bc654a9946e12323ef6c021dfa04e294d48",
       "bytes": 1088,
-      "source": "installed-wheel:filelock==4.2.7/filelock-4.2.7.dist-info/licenses/LICENSE"
+      "source": "installed-wheel:filelock==4.2.9/filelock-4.2.9.dist-info/licenses/LICENSE"
     },
     {
       "path": "python/flatbuffers-25.12.19/LICENSE",
-      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-      "bytes": 11358,
+      "sha256": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5",
+      "bytes": 11560,
       "source": "https://raw.githubusercontent.com/google/flatbuffers/v25.12.19/LICENSE"
     },
     {
@@ -1248,8 +1262,8 @@
     },
     {
       "path": "python/tokenizers-0.23.3/LICENSE",
-      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-      "bytes": 11357,
+      "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+      "bytes": 11558,
       "source": "https://raw.githubusercontent.com/huggingface/tokenizers/v0.23.3/LICENSE"
     },
     {
@@ -1277,52 +1291,58 @@
       "source": "installed-wheel:urllib3==2.8.0/urllib3-2.8.0.dist-info/licenses/LICENSE.txt"
     },
     {
-      "path": "python/yt-dlp-2026.10.26/yt_dlp-2026.10.26.dist-info/licenses/LICENSE",
+      "path": "python/yt-dlp-2026.11.23/yt_dlp-2026.11.23.dist-info/licenses/LICENSE",
       "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
       "bytes": 1211,
-      "source": "installed-wheel:yt-dlp==2026.10.26/yt_dlp-2026.10.26.dist-info/licenses/LICENSE"
+      "source": "installed-wheel:yt-dlp==2026.11.23/yt_dlp-2026.11.23.dist-info/licenses/LICENSE"
+    },
+    {
+      "path": "python/yt-dlp-ejs-0.8.0/yt_dlp_ejs-0.8.0.dist-info/licenses/LICENSE",
+      "sha256": "b5065838cbac452dfc855ba6e6e031481ad2c68406f70d21ead9321374653e6c",
+      "bytes": 1212,
+      "source": "installed-wheel:yt-dlp-ejs==0.8.0/yt_dlp_ejs-0.8.0.dist-info/licenses/LICENSE"
     },
     {
       "path": "qt-6.8.3/GFDL-1.3-no-invariants-only.txt",
-      "sha256": "110535522396708cea37c72a802c5e7e81391139f5f7985631c93ef242b206a4",
-      "bytes": 22955,
+      "sha256": "ad59b1b4ad0fb244d232a50c638d398784ea8668e963470da8d342263afb9ee7",
+      "bytes": 23406,
       "source": "https://raw.githubusercontent.com/pyside/pyside-setup/v6.8.3/LICENSES/GFDL-1.3-no-invariants-only.txt"
     },
     {
       "path": "qt-6.8.3/GPL-2.0-only.txt",
-      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
-      "bytes": 18092,
+      "sha256": "189b1af95d661151e054cea10c91b3d754e4de4d3fecfb074c1fb29476f7167b",
+      "bytes": 18431,
       "source": "https://raw.githubusercontent.com/pyside/pyside-setup/v6.8.3/LICENSES/GPL-2.0-only.txt"
     },
     {
       "path": "qt-6.8.3/GPL-3.0-only.txt",
-      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-      "bytes": 35147,
+      "sha256": "0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
+      "bytes": 35821,
       "source": "https://raw.githubusercontent.com/pyside/pyside-setup/v6.8.3/LICENSES/GPL-3.0-only.txt"
     },
     {
       "path": "qt-6.8.3/LGPL-3.0-only.txt",
-      "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
-      "bytes": 7651,
+      "sha256": "ea7d049c7705dc13afc202dd18e1827f3484f8212fd3fa7b82fc4a0c363432c9",
+      "bytes": 7816,
       "source": "https://raw.githubusercontent.com/pyside/pyside-setup/v6.8.3/LICENSES/LGPL-3.0-only.txt"
     },
     {
       "path": "qt-6.8.3/Qt-GPL-exception-1.0.txt",
-      "sha256": "40678d338ce53cd93f8b22b281a2ecbcaa3ee65ce60b25ffb0c462b0530846b2",
-      "bytes": 965,
+      "sha256": "c7daae6dbde7cbc69a4873db880eb49e91acf41030e5d2653ca5d36f6c608d49",
+      "bytes": 987,
       "source": "https://raw.githubusercontent.com/pyside/pyside-setup/v6.8.3/LICENSES/Qt-GPL-exception-1.0.txt"
     },
     {
-      "path": "yt-dlp-2026.10.26/LICENSE",
+      "path": "yt-dlp-2026.11.23/LICENSE",
       "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
       "bytes": 1211,
-      "source": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.10.26/LICENSE"
+      "source": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE"
     },
     {
-      "path": "yt-dlp-2026.10.26/THIRD_PARTY_LICENSES.txt",
-      "sha256": "472aefe951c7db35e1657c1d13fd337140511ed6f2b329205105ad441c5a02b7",
-      "bytes": 243550,
-      "source": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.10.26/THIRD_PARTY_LICENSES.txt"
+      "path": "yt-dlp-2026.11.23/THIRD_PARTY_LICENSES.txt",
+      "sha256": "510233b06ab5222b087d3384ac82ee3f369fde9991fb71e08175d88b72383584",
+      "bytes": 245018,
+      "source": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/THIRD_PARTY_LICENSES.txt"
     }
   ]
 }

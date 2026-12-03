@@ -18,6 +18,8 @@ py -3.11 -m venv .venv
 
 准备 `ffmpeg.exe`、`ffprobe.exe`、`yt-dlp.exe`，放到项目的 `.build/tools/`，或加入 `PATH`。FFmpeg / ffprobe 用于读取时长、提取音频和处理视频，独立 yt-dlp.exe 用于平台信息与媒体下载。工具附带许可需一起保留。
 
+YouTube 使用 [yt-dlp 2026.11.23](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23)；其中的 EJS 需要 Node.js 22+ 或 Deno。片语可复用 Playwright 随包携带的 Node，也会识别 PATH 上的 Node/Deno。通过 Python 运行时，依赖文件会安装固定版本的 `yt-dlp-ejs`。可用 `yt-dlp --version` 检查本地引擎版本。
+
 下载 Playwright 对应的专用 Chromium：
 
 ```powershell
@@ -62,8 +64,9 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 | `ui/Main.qml` | 工作台、下载页、队列、历史、设置与动效 |
 | `ui/PaperSprite.qml` / `ui/assets/` | 纸精灵、品牌图标与视觉资产 |
 | `platforms.py` | 分享文本解析、去重、平台元信息、字幕与媒体地址 |
+| `youtube.py` | YouTube 链接归一化、视频信息、字幕轨选择及 yt-dlp 参数 |
 | `engine.py` | 模型下载 / 缓存、转写、简体转换、时间轴与文稿导出 |
-| `downloads.py` | 可取消的下载、视频校验、完整缓存与 MP4 安全发布 |
+| `downloads.py` | 可取消的视频、音频、字幕下载，完整缓存与原子发布 |
 | `storage.py` | SQLite 设置 / 批次 / 逐项状态，以及提取与下载任务流程 |
 | `deployment/make_icon.py` | 从自绘 SVG 生成多尺寸 Windows 图标 |
 | `build.ps1` / `packaging.iss` | PyInstaller 目录构建与 Inno Setup 安装包 |

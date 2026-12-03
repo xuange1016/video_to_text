@@ -40,8 +40,13 @@ ApplicationWindow {
     readonly property var formats: ["both", "txt", "srt"]
     readonly property var modelLabels: ["快速 · small", "均衡 · medium"]
     readonly property var formatLabels: ["TXT + SRT", "TXT · 纯文案", "SRT · 带时间码"]
+    readonly property var saveModes: ["folder", "flat"]
+    readonly property var saveModeLabels: ["按标题建文件夹", "集中保存到同一文件夹"]
     readonly property var qualities: ["720", "1080", "best"]
     readonly property var qualityLabels: ["最高 720p", "最高 1080p", "最佳可用"]
+    readonly property var downloadModes: ["video", "audio", "subtitles"]
+    readonly property var downloadModeLabels: ["视频 · MP4", "音频 · MP3", "平台字幕 · SRT"]
+    property int downloadModeIndex: 0
     property string page: "work"
     property string draft: ""
     property string downloadDraft: ""
@@ -174,7 +179,7 @@ ApplicationWindow {
         if (added) {
             downloadDraft = downloadDraft.trim() ? downloadDraft.replace(/\s+$/, "") + "\n" + added : added
             message = "链接已添加，解析后可确认下载任务。"
-        } else message = "请拖入抖音或 B 站等视频平台的分享链接。"
+        } else message = "请拖入抖音、B 站或 YouTube 分享链接。"
         toastTimer.restart()
     }
 
@@ -603,7 +608,7 @@ ApplicationWindow {
     }
     FolderDialog {
         id: downloadRecoverDialog
-        title: "换一个目录保存视频"
+        title: "换一个目录保存文件"
         onAccepted: appState.retryDownload(window.saveJob, window.localPath(selectedFolder))
     }
     FolderDialog {
@@ -674,9 +679,15 @@ ApplicationWindow {
                 ColumnLayout {
                     visible: window.editing.kind === "download"
                     Layout.fillWidth: true
-                    Label { text: "视频清晰度" }
-                    Choice { id: editQuality; Layout.fillWidth: true; model: window.qualityLabels; Accessible.name: "任务视频清晰度" }
+                    Label { text: "视频清晰度"; visible: !window.editing.downloadMode || window.editing.downloadMode === "video" }
+                    Choice { id: editQuality; Layout.fillWidth: true; visible: !window.editing.downloadMode || window.editing.downloadMode === "video"; model: window.qualityLabels; Accessible.name: "任务视频清晰度" }
                 }
+            }
+            ColumnLayout {
+                visible: window.editing.kind !== "download"
+                Layout.fillWidth: true
+                Label { text: "保存方式" }
+                Choice { id: editSaveMode; objectName: "editSaveMode"; Layout.fillWidth: true; model: window.saveModeLabels; Accessible.name: "任务保存方式" }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -692,7 +703,8 @@ ApplicationWindow {
                         if (appState.editWaiting(window.editing.id, aliasField.text, editOutput.text,
                                                  window.models[editModel.currentIndex],
                                                  window.formats[editFormat.currentIndex],
-                                                 window.qualities[editQuality.currentIndex]) !== false)
+                                                 window.qualities[editQuality.currentIndex],
+                                                 window.saveModes[editSaveMode.currentIndex]) !== false)
                             editDialog.close()
                     }
                 }
@@ -705,7 +717,7 @@ ApplicationWindow {
         anchors.centerIn: parent
         modal: true
         width: Math.min(510, window.width - 40)
-        onOpened: { window.bulkError = ""; bulkOutput.clear(); bulkModel.currentIndex = 0; bulkFormat.currentIndex = 0; bulkQuality.currentIndex = 0 }
+        onOpened: { window.bulkError = ""; bulkOutput.clear(); bulkModel.currentIndex = 0; bulkFormat.currentIndex = 0; bulkQuality.currentIndex = 0; bulkSaveMode.currentIndex = 0 }
         ColumnLayout {
             width: bulkDialog.availableWidth
             spacing: 12
@@ -731,6 +743,12 @@ ApplicationWindow {
                 }
             }
             ColumnLayout {
+                visible: window.bulkHasText
+                Layout.fillWidth: true
+                Label { text: "文案保存方式" }
+                Choice { id: bulkSaveMode; objectName: "bulkSaveMode"; Layout.fillWidth: true; model: ["保留各任务保存方式"].concat(window.saveModeLabels); Accessible.name: "批量保存方式" }
+            }
+            ColumnLayout {
                 visible: window.bulkHasVideo
                 Layout.fillWidth: true
                 Label { text: "视频清晰度" }
@@ -745,12 +763,13 @@ ApplicationWindow {
                     objectName: "applyBulkWaiting"
                     text: "应用修改"
                     primary: true
-                    enabled: bulkOutput.text.trim() !== "" || bulkModel.currentIndex > 0 || bulkFormat.currentIndex > 0 || bulkQuality.currentIndex > 0
+                    enabled: bulkOutput.text.trim() !== "" || bulkModel.currentIndex > 0 || bulkFormat.currentIndex > 0 || bulkQuality.currentIndex > 0 || bulkSaveMode.currentIndex > 0
                     onClicked: {
                         const changed = appState.bulkEditWaiting(window.bulkTargets, bulkOutput.text,
                             bulkModel.currentIndex > 0 ? window.models[bulkModel.currentIndex - 1] : "",
                             bulkFormat.currentIndex > 0 ? window.formats[bulkFormat.currentIndex - 1] : "",
-                            bulkQuality.currentIndex > 0 ? window.qualities[bulkQuality.currentIndex - 1] : "")
+                            bulkQuality.currentIndex > 0 ? window.qualities[bulkQuality.currentIndex - 1] : "",
+                            bulkSaveMode.currentIndex > 0 ? window.saveModes[bulkSaveMode.currentIndex - 1] : "")
                         if (changed > 0) bulkDialog.close()
                     }
                 }
@@ -837,6 +856,7 @@ ApplicationWindow {
                 window.batchFolder = appState.settings.root
                 batchModel.currentIndex = window.models.indexOf(appState.settings.model)
                 batchFormat.currentIndex = window.formats.indexOf(appState.settings.format)
+                batchSaveMode.currentIndex = Math.max(0, window.saveModes.indexOf(appState.settings.save_mode))
             }
         }
     }
@@ -1024,7 +1044,7 @@ ApplicationWindow {
                                     objectName: "sourceInput"
                                     text: window.draft
                                     onTextChanged: window.draft = text
-                                    placeholderText: "粘贴分享文本、链接或本地文件路径\n也可以把文件和文件夹直接拖到这里\n例如 https://v.douyin.com/…"
+                                    placeholderText: "粘贴抖音、B 站或 YouTube 链接，或输入本地文件路径\n支持抖音合集、B 站合集和系列列表\n也可以把文件和文件夹拖到这里"
                                     placeholderTextColor: window.muted
                                     color: window.ink
                                     selectionColor: window.accent
@@ -1044,6 +1064,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Action { text: "选择文件夹"; enabled: !window.parserBusy; onClicked: sourceDialog.open() }
                                 Hint { text: "包括子文件夹"; Layout.fillWidth: true }
+                                Action { text: "取消解析"; visible: window.parsing; onClicked: appState.cancelParse() }
                                 Action {
                                     objectName: "resolveMaterials"
                                     text: window.parsing ? "正在解析…" : "解析素材"
@@ -1051,6 +1072,13 @@ ApplicationWindow {
                                     enabled: !window.parserBusy && (window.draft.trim() !== "" || appState.folders.length > 0)
                                     onClicked: appState.resolve(input.text)
                                 }
+                            }
+                            Hint {
+                                objectName: "collectionParseProgress"
+                                Layout.fillWidth: true
+                                visible: window.parsing
+                                text: appState.parseProgress.message || "正在读取合集目录…"
+                                textFormat: Text.PlainText
                             }
                             Flow {
                                 Layout.fillWidth: true
@@ -1095,7 +1123,7 @@ ApplicationWindow {
                             Layout.leftMargin: 8
                         }
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
-                        Hint { text: "抖音、B 站、本地音视频\n支持导出 TXT 与 SRT"; Layout.leftMargin: 8 }
+                        Hint { text: "抖音、B 站、YouTube、本地音视频\n支持导出 TXT 与 SRT"; Layout.leftMargin: 8 }
                       }
                     }
 
@@ -1118,9 +1146,10 @@ ApplicationWindow {
                             Hint {
                                 Layout.fillWidth: true
                                 text: "抖音 " + (appState.counts["抖音"] || 0) + " 条  ·  B 站 " +
-                                      (appState.counts["B 站"] || 0) + " 条  ·  本地 " +
+                                      (appState.counts["B 站"] || 0) + " 条  ·  YouTube " + (appState.counts["YouTube"] || 0) + " 条  ·  本地 " +
                                       (appState.counts["本地文件"] || 0) + " 个  ·  重复 " +
-                                      appState.counts.duplicates + "  ·  无效 " + appState.counts.invalid
+                                      appState.counts.duplicates + "  ·  无效 " + appState.counts.invalid +
+                                      (appState.collectionCount > 0 ? "  ·  合集 " + appState.collectionCount + " 个" : "")
                             }
                             Rectangle {
                                 Layout.fillWidth: true
@@ -1140,7 +1169,7 @@ ApplicationWindow {
                                     id: materialRow
                                     required property var modelData
                                     width: ListView.view.width - 6
-                                    height: modelData.error || modelData.unavailableReason ? 61 : 48
+                                    height: modelData.error || modelData.unavailableReason || modelData.collection_title ? 61 : 48
                                     color: modelData.checked ? window.leafWash : materialHover.hovered ? "#f2f1e6" : window.ivory
                                     Behavior on color { enabled: window.motion; ColorAnimation { duration: 120 } }
                                     HoverHandler { id: materialHover }
@@ -1160,7 +1189,10 @@ ApplicationWindow {
                                             spacing: 1
                                             Label { Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText
                                                 text: materialRow.modelData.title; color: window.ink }
-                                            Hint { Layout.fillWidth: true; text: materialRow.modelData.error || materialRow.modelData.unavailableReason || ""; visible: text.length > 0; font.pixelSize: 11 }
+                                            Hint { Layout.fillWidth: true; textFormat: Text.PlainText
+                                                text: materialRow.modelData.error || materialRow.modelData.unavailableReason ||
+                                                      (materialRow.modelData.collection_title ? materialRow.modelData.collection_title + " · 第 " + materialRow.modelData.collection_index + " 项" : "")
+                                                visible: text.length > 0; font.pixelSize: 11 }
                                         }
                                         Status { label: materialRow.modelData.source }
                                         Hint { text: materialRow.modelData.error ? "无效" : window.duration(materialRow.modelData.duration) }
@@ -1191,6 +1223,19 @@ ApplicationWindow {
                                 Label { text: "导出格式"; color: window.ink }
                                 Choice { id: batchFormat; objectName: "batchFormat"; model: window.formatLabels; Layout.preferredWidth: 161
                                     currentIndex: window.formats.indexOf(appState.settings.format) }
+                                Label { text: "保存方式"; color: window.ink }
+                                Choice {
+                                    id: batchSaveMode; objectName: "batchSaveMode"
+                                    model: window.saveModeLabels
+                                    Layout.columnSpan: 3; Layout.fillWidth: true
+                                    currentIndex: Math.max(0, window.saveModes.indexOf(appState.settings.save_mode))
+                                    Accessible.name: "本批保存方式"
+                                }
+                            }
+                            Hint {
+                                Layout.fillWidth: true
+                                text: batchSaveMode.currentIndex === 1 ? "文案和字幕直接按标题命名，方便在同一目录中批量选取。" :
+                                                                        "每条素材建立一个标题文件夹，分别存放文案和字幕。"
                             }
                             RowLayout {
                                 Layout.fillWidth: true
@@ -1198,13 +1243,26 @@ ApplicationWindow {
                                 Item { Layout.fillWidth: true }
                                 Hint { text: "已选 " + appState.selectedCount + " 条" }
                                 Action {
-                                    objectName: "submitBatch"
+                                    objectName: "submitCollections"
+                                    text: "提取合集素材（" + appState.collectionUsableCount + " 条）"
+                                    visible: appState.collectionCount > 0
                                     primary: true
+                                    enabled: appState.collectionUsableCount > 0 && !window.parsing
+                                    onClicked: {
+                                        if (appState.enqueueCollections(batchOutput.text, window.models[batchModel.currentIndex],
+                                            window.formats[batchFormat.currentIndex], "transcribe", "720",
+                                            window.saveModes[batchSaveMode.currentIndex]) > 0) window.page = "queue"
+                                    }
+                                }
+                                Action {
+                                    objectName: "submitBatch"
+                                    primary: appState.collectionCount === 0
                                     enabled: appState.selectedCount > 0 && !window.parsing
                                     text: "加入等待队列"
                                     onClicked: {
                                         if (appState.enqueue(batchOutput.text, window.models[batchModel.currentIndex],
-                                                             window.formats[batchFormat.currentIndex]) !== false) {
+                                                             window.formats[batchFormat.currentIndex], "transcribe", "720",
+                                                             window.saveModes[batchSaveMode.currentIndex]) !== false) {
                                             window.draft = ""
                                             window.page = "queue"
                                         }
@@ -1300,7 +1358,7 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     anchors.margins: 12
                                     spacing: 6
-                                    Heading { text: window.videoDetail ? "视频文件" : "文案预览" }
+                                    Heading { text: window.videoDetail ? "下载文件" : "文案预览" }
                                     Label {
                                         Layout.fillWidth: true
                                         text: window.jobTitle(appState.detail) || "选择一条任务"
@@ -1376,20 +1434,21 @@ ApplicationWindow {
                                         }
                                         Heading {
                                             Layout.fillWidth: true
-                                            text: appState.detail.status === "done" ? "视频已保存" : appState.detail.status === "save_pending" ? "视频已获取，等待保存" : "正在准备视频"
+                                            text: appState.detail.status === "done" ? "文件已保存" : appState.detail.status === "save_pending" ? "文件已获取，等待保存" : "正在准备下载"
                                             font.pixelSize: 18
                                         }
                                         Hint {
                                             Layout.fillWidth: true
                                             visible: Boolean(appState.detail.hasResult)
-                                            text: ["MP4", window.fileSize(appState.detail.videoBytes || appState.detail.videoSize),
+                                            text: [appState.detail.downloadMode === "audio" ? "MP3" : appState.detail.downloadMode === "subtitles" ? "SRT" : "MP4",
+                                                   window.fileSize(appState.detail.videoBytes || appState.detail.videoSize),
                                                    appState.detail.videoHeight ? appState.detail.videoHeight + "p" : "",
                                                    window.duration(appState.detail.videoDuration || appState.detail.duration)].filter(function(value) { return value !== "" }).join(" · ")
                                         }
                                         Hint {
                                             Layout.fillWidth: true
                                             text: appState.detail.status === "done" ? appState.detail.outputFile || "" :
-                                                  appState.detail.status === "save_pending" ? "更换可写目录后，可直接补存视频。" : "下载进度会显示在任务列表中。"
+                                                  appState.detail.status === "save_pending" ? "更换可写目录后，可直接补存文件。" : "下载进度会显示在任务列表中。"
                                             textFormat: Text.PlainText
                                             wrapMode: Text.WrapAnywhere
                                             maximumLineCount: 4
@@ -1407,14 +1466,15 @@ ApplicationWindow {
                                         }
                                         Action {
                                             objectName: "playResultVideo"
-                                            text: "播放视频"
+                                            text: appState.detail.downloadMode === "audio" ? "播放音频" : appState.detail.downloadMode === "subtitles" ? "打开字幕" : "播放视频"
                                             primary: true
                                             visible: window.videoDetail && appState.detail.status === "done"
                                             onClicked: appState.openVideo(appState.detail.id)
                                         }
                                         Action {
+                                            objectName: "openResultFolder"
                                             text: "打开保存目录"; visible: appState.detail.status === "done"
-                                            onClicked: appState.openFolder(appState.detail.destination)
+                                            onClicked: appState.openFolder(appState.detail.outputFolder || appState.detail.destination)
                                         }
                                         Action {
                                             text: "用语音重转"; visible: !window.videoDetail && appState.detail.transcriptSource === "平台字幕"
@@ -1545,6 +1605,23 @@ ApplicationWindow {
                                             currentIndex: window.formats.indexOf(appState.settings.format)
                                             Accessible.name: "默认导出格式"
                                         }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label { text: "默认保存方式"; Layout.fillWidth: true }
+                                        Choice {
+                                            id: defaultSaveMode
+                                            objectName: "defaultSaveMode"
+                                            model: window.saveModeLabels
+                                            Layout.preferredWidth: 200
+                                            currentIndex: Math.max(0, window.saveModes.indexOf(appState.settings.save_mode))
+                                            Accessible.name: "默认保存方式"
+                                        }
+                                    }
+                                    Hint {
+                                        Layout.fillWidth: true
+                                        text: defaultSaveMode.currentIndex === 1 ? "直接保存“标题.txt / 标题.srt”，重名时自动区分。" :
+                                                                                  "按素材标题建立子文件夹，分别保存文案和字幕。"
                                     }
                                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.topMargin: 12; color: window.border }
                                     RowLayout {
@@ -1687,7 +1764,8 @@ ApplicationWindow {
                                 objectName: "saveSettings"
                                 enabled: !settingsPane.checking && defaultOutput.text.trim() !== ""
                                 onClicked: appState.saveSettings(defaultOutput.text, window.models[defaultModel.currentIndex],
-                                                                 window.formats[defaultFormat.currentIndex], parallelism.currentIndex + 1)
+                                                                 window.formats[defaultFormat.currentIndex], parallelism.currentIndex + 1,
+                                                                 window.saveModes[defaultSaveMode.currentIndex])
                             }
                         }
                     }
@@ -1847,6 +1925,7 @@ ApplicationWindow {
                                             editOutput.text = window.editing.root
                                             editModel.currentIndex = window.models.indexOf(window.editing.model)
                                             editFormat.currentIndex = window.formats.indexOf(window.editing.format)
+                                            editSaveMode.currentIndex = Math.max(0, window.saveModes.indexOf(window.editing.save_mode))
                                             editQuality.currentIndex = Math.max(0, window.qualities.indexOf(window.editing.quality))
                                             editDialog.open()
                                         }
@@ -1942,7 +2021,7 @@ ApplicationWindow {
                                             objectName: "downloadInput"
                                             text: window.downloadDraft
                                             onTextChanged: window.downloadDraft = text
-                                            placeholderText: "粘贴一条或多条视频链接\n也可直接粘贴抖音分享文字，或把链接拖到这里"
+                                            placeholderText: "粘贴抖音、B 站或 YouTube 视频链接\n支持一行一条，也可以粘贴整段分享文字"
                                             placeholderTextColor: window.muted
                                             color: window.ink
                                             selectionColor: window.accent
@@ -1978,7 +2057,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         font.pixelSize: 12
                                         text: appState.importKind === "download" && appState.inputs.length ?
-                                              "识别 " + appState.inputs.length + " 条，已选 " + appState.selectedCount + " 条" : "支持抖音、B 站分享链接"
+                                              "识别 " + appState.inputs.length + " 条，已选 " + appState.selectedCount + " 条" : "支持抖音、B 站和 YouTube 链接"
                                     }
                                     Action {
                                         objectName: "selectAllDownloads"
@@ -1999,6 +2078,14 @@ ApplicationWindow {
                                         }
                                     }
                                 }
+                                Hint {
+                                    objectName: "downloadCollectionParseProgress"
+                                    Layout.fillWidth: true
+                                    visible: window.parsingDownloads
+                                    textFormat: Text.PlainText
+                                    text: appState.parseProgress.message || "正在读取合集目录…"
+                                }
+                                Action { text: "取消解析"; visible: window.parsingDownloads; onClicked: appState.cancelParse() }
                                 Hint {
                                     objectName: "downloadLinksChanged"
                                     Layout.fillWidth: true
@@ -2022,7 +2109,7 @@ ApplicationWindow {
                                         id: downloadMaterial
                                         required property var modelData
                                         width: ListView.view.width - 6
-                                        height: modelData.error || modelData.unavailableReason ? 61 : 45
+                                        height: modelData.error || modelData.unavailableReason || modelData.collection_title ? 61 : 45
                                         radius: 5
                                         color: modelData.checked ? window.leafWash : downloadMaterialHover.hovered ? "#f3f1e5" : window.ivory
                                         HoverHandler { id: downloadMaterialHover }
@@ -2046,7 +2133,9 @@ ApplicationWindow {
                                                 Hint {
                                                     Layout.fillWidth: true
                                                     visible: text !== ""
-                                                    text: downloadMaterial.modelData.error || downloadMaterial.modelData.unavailableReason || ""
+                                                    textFormat: Text.PlainText
+                                                    text: downloadMaterial.modelData.error || downloadMaterial.modelData.unavailableReason ||
+                                                          (downloadMaterial.modelData.collection_title ? downloadMaterial.modelData.collection_title + " · 第 " + downloadMaterial.modelData.collection_index + " 项" : "")
                                                     font.pixelSize: 11
                                                     maximumLineCount: 2
                                                     elide: Text.ElideRight
@@ -2071,6 +2160,20 @@ ApplicationWindow {
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Label { text: "下载内容"; color: window.ink }
+                                    Choice {
+                                        objectName: "downloadMode"
+                                        model: window.downloadModeLabels
+                                        Layout.preferredWidth: 154
+                                        currentIndex: window.downloadModeIndex
+                                        onActivated: window.downloadModeIndex = currentIndex
+                                        Accessible.name: "下载内容"
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    visible: window.downloadModeIndex === 0
                                     Label { text: "视频清晰度"; color: window.ink }
                                     Choice {
                                         id: downloadQuality
@@ -2080,7 +2183,6 @@ ApplicationWindow {
                                         Accessible.name: "下载视频清晰度"
                                     }
                                     Item { Layout.fillWidth: true }
-                                    Hint { text: "MP4"; font.pixelSize: 12 }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -2089,18 +2191,29 @@ ApplicationWindow {
                                         text: "加入下载队列"
                                         enabled: window.currentDownloadLinks && appState.selectedCount > 0 && !window.parsingDownloads
                                         onClicked: {
-                                            const batch = appState.enqueueDownloads(downloadRoot.text, window.qualities[downloadQuality.currentIndex], false)
+                                            const batch = appState.enqueueDownloads(downloadRoot.text, window.qualities[downloadQuality.currentIndex], false,
+                                                window.downloadModes[window.downloadModeIndex])
                                             if (batch > 0 && !window.split) downloadScroll.contentItem.contentY = downloadTasksSurface.y
                                         }
                                     }
                                     Item { Layout.fillWidth: true }
+                                    Action {
+                                        objectName: "downloadCollections"
+                                        text: "下载合集（" + appState.collectionUsableCount + " 条）"
+                                        visible: appState.collectionCount > 0
+                                        enabled: window.currentDownloadLinks && appState.collectionUsableCount > 0 && !window.parsingDownloads
+                                        onClicked: appState.enqueueCollections(downloadRoot.text, appState.settings.model,
+                                            appState.settings.format, "download", window.qualities[downloadQuality.currentIndex],
+                                            appState.settings.save_mode, window.downloadModes[window.downloadModeIndex])
+                                    }
                                     Action {
                                         objectName: "startDownloads"
                                         text: "开始下载 " + (appState.importKind === "download" ? appState.selectedCount : 0) + " 条"
                                         primary: true
                                         enabled: window.currentDownloadLinks && appState.selectedCount > 0 && !window.parsingDownloads
                                         onClicked: {
-                                            const batch = appState.enqueueDownloads(downloadRoot.text, window.qualities[downloadQuality.currentIndex], true)
+                                            const batch = appState.enqueueDownloads(downloadRoot.text, window.qualities[downloadQuality.currentIndex], true,
+                                                window.downloadModes[window.downloadModeIndex])
                                             if (batch > 0 && !window.split) downloadScroll.contentItem.contentY = downloadTasksSurface.y
                                         }
                                     }
@@ -2179,7 +2292,7 @@ ApplicationWindow {
                                                 }
                                                 Status { label: downloadRow.job.stateLabel || ""; status: downloadRow.job.status || "" }
                                             }
-                                            Hint { Layout.fillWidth: true; text: (downloadRow.job.source || "") + " · " + window.duration(downloadRow.job.duration); font.pixelSize: 12 }
+                                            Hint { Layout.fillWidth: true; text: [downloadRow.job.source, downloadRow.job.kindLabel, window.duration(downloadRow.job.duration)].filter(Boolean).join(" · "); font.pixelSize: 12 }
                                             Hint {
                                                 objectName: "downloadProgress_" + downloadRow.jobId
                                                 Layout.fillWidth: true
@@ -2242,7 +2355,7 @@ ApplicationWindow {
                                                 Action {
                                                     objectName: "playDownload_" + downloadRow.jobId
                                                     visible: downloadRow.job.status === "done"
-                                                    text: "播放视频"
+                                                    text: downloadRow.job.downloadMode === "audio" ? "播放音频" : downloadRow.job.downloadMode === "subtitles" ? "打开字幕" : "播放视频"
                                                     onClicked: appState.openVideo(downloadRow.jobId)
                                                 }
                                                 Action {

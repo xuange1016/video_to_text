@@ -1,0 +1,13 @@
+# Web runtime: intentionally excludes the desktop Qt/PySide dependency.
+fastapi==0.162.0
+uvicorn==0.54.0
+python-multipart==0.0.33
+faster-whisper==1.2.1
+av==16.1.0
+opencc-python-reimplemented==0.1.7
+yt-dlp==2026.11.23
+yt-dlp-ejs==0.8.0
+playwright==1.56.0
+requests==2.32.5
+huggingface-hub==2.4.0
+ctranslate2==4.8.5
