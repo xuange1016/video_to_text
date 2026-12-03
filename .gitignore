@@ -1,4 +1,9 @@
 .venv/
+.venv-web/
+.venv-desktop/
+.web-data/
+output/
+.playwright-cli/
 .build/
 .cache/
 dist/

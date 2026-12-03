@@ -7,7 +7,7 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from downloads import download_video, publish_video
+from downloads import DOWNLOAD_LABELS, download_video, publish_video
 from engine import export_contents, export_result, process_media
 from platforms import Cancelled, Media, MediaError, MESSAGES
 
@@ -17,11 +17,11 @@ RETRYABLE = ("failed", "cancelled", "interrupted", "save_pending")
 LABELS = {
     "queued": "等待处理", "subtitle": "获取平台字幕", "audio": "获取音频",
     "model": "下载模型", "loading": "加载模型", "transcribing": "语音转写",
-    "media": "获取视频信息", "downloading": "下载视频", "muxing": "合并音视频", "saving": "保存文件",
+    "media": "获取视频信息", "downloading": "下载视频", "muxing": "整理媒体文件", "saving": "保存文件",
     "failed": "失败", "cancelled": "已取消", "interrupted": "已中断",
     "save_pending": "待保存", "done": "已完成", "waiting": "待启动",
 }
-OPTION_FIELDS = {"transcribe": ("root", "model", "format"), "download": ("root", "quality")}
+OPTION_FIELDS = {"transcribe": ("root", "model", "format", "save_mode"), "download": ("root", "quality")}
 KIND_LABELS = {"transcribe": "提取文案", "download": "保存视频"}
 
 
@@ -238,13 +238,16 @@ class Store:
             media = json.loads(row["media"])
             options = effective_options(row)
             kind = options.get("kind", "transcribe")
+            mode = options.get("download_mode", "video")
             details = dict(row)
             del details["job_options"], details["batch_options"]
             jobs.append(media | details | {
                 "stateLabel": LABELS[row["status"]],
                 "displayTitle": compact_title(row["alias"] or media["title"]),
                 "locator": media["ref"],
-                "kind": kind, "kindLabel": KIND_LABELS[kind], "quality": options.get("quality", "720"),
+                "kind": kind, "kindLabel": DOWNLOAD_LABELS[mode] if kind == "download" else KIND_LABELS[kind],
+                "quality": options.get("quality", "720"), "downloadMode": mode,
+                "save_mode": options.get("save_mode", "folder"),
                 **{key: options.get(key, "") for key in ("root", "model", "format")},
             })
         return jobs
@@ -280,6 +283,8 @@ def run_batch(store, batch, item, output_override, platforms, transcriber, ffmpe
         media = Media(**json.loads(job["media"]))
         options = json.loads(job["options"])
         downloading = options.get("kind", "transcribe") == "download"
+        mode = options.get("download_mode", "video")
+        save_error = ({"video": "video_save"}.get(mode, "download_save") if downloading else "save")
         options["force_audio"] = bool(job["force_audio"])
         if output_override:
             store.change(job_id, target=output_override)
@@ -313,13 +318,15 @@ def run_batch(store, batch, item, output_override, platforms, transcriber, ffmpe
                 else "本地 " + hashlib.blake2s(media.key.encode("utf-8"), digest_size=4).hexdigest())
             if downloading:
                 destination = publish_video(
-                    job["target"] or options["root"], media.title, suffix + " 视频", result, job["destination"],
+                    job["target"] or options["root"], media.title,
+                    suffix + " " + DOWNLOAD_LABELS[mode][2:], result, job["destination"],
                     lambda name: store.change(job_id, destination=name), cancel,
                 )
             else:
                 destination = export_result(
                     job["target"] or options["root"], media.title, suffix, export_contents(result, options["format"]),
                     job["destination"], lambda name: store.change(job_id, destination=name),
+                    options.get("save_mode", "folder"),
                 )
             store.change(job_id, status="done", destination=destination, progress=1, error="", code="")
         except Cancelled:
@@ -332,11 +339,11 @@ def run_batch(store, batch, item, output_override, platforms, transcriber, ffmpe
             store.change(job_id, status="save_pending" if result else "failed", progress=None,
                          error=str(exc), code=exc.code)
         except OSError:
-            code = ("video_save" if downloading else "save") if result else "local"
+            code = save_error if result else "local"
             store.change(job_id, status="save_pending" if result else "failed", progress=None,
                          error=MESSAGES[code], code=code)
         except Exception:
-            code = ("video_save" if downloading else "save") if result else "unexpected"
+            code = save_error if result else "unexpected"
             store.change(job_id, status="save_pending" if result else "failed", progress=None,
                          error=MESSAGES[code], code=code)
         notify()

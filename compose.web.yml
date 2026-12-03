@@ -1,0 +1,42 @@
+services:
+  pianyu:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:8765:8000"
+    volumes:
+      - pianyu-data:/data
+    environment:
+      # Only the host's loopback port is published. Nginx replaces forwarded headers.
+      FORWARDED_ALLOW_IPS: "*"
+      PIANYU_WEB_PARALLEL: "1"
+      PIANYU_WEB_MAX_FILE_MB: "100"
+      PIANYU_WEB_MAX_DURATION: "1800"
+      PIANYU_WEB_BATCH_SIZE: "20"
+      PIANYU_WEB_SESSION_MB: "500"
+      PIANYU_WEB_TOTAL_MB: "4096"
+      PIANYU_WEB_RETENTION_DAYS: "7"
+      # Enable only when the public reverse proxy serves HTTPS.
+      PIANYU_WEB_SECURE_COOKIE: "${PIANYU_WEB_SECURE_COOKIE:-0}"
+      # Set the real issued ICP number; never display an invented number.
+      PIANYU_WEB_ICP: "${PIANYU_WEB_ICP:-}"
+    cpus: "1.8"
+    mem_limit: 3200m
+    pids_limit: 256
+    shm_size: 256mb
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pianyu-data:

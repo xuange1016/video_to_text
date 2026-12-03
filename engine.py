@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import collections
+import html
 import io
 import json
 import os
@@ -27,6 +28,7 @@ MODEL_SIZES = {"small": "约 480 MB", "medium": "约 1.5 GB"}
 MODEL_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 MINIMUM_MODEL_BYTES = {"small": 400_000_000, "medium": 1_300_000_000}
 MAX_PARALLEL = 3
+SAVE_MODES = ("folder", "flat")
 EXPORT_LOCK = threading.Lock()
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 TIMECODE = re.compile(r"(?:(\d+):)?(\d{2}):(\d{2})[,.](\d{3})")
@@ -71,10 +73,39 @@ def parse_subtitle(body):
     for block in re.split(r"\n\s*\n", body):
         match = TIMERANGE.search(block)
         if match:
-            text = re.sub(r"</?(?:c(?:\.[^>]*)?|i|b|u|v|ruby|rt)(?: [^>]*)?>", "", block[match.end():])
+            text = re.sub(r"</?(?:c(?:\.[^>]*)?|i|b|u|v|ruby|rt)(?: [^>]*)?>|<" + TIMECODE.pattern + r">",
+                          "", block[match.end():])
             start, end = seconds(match.group(1)), seconds(match.group(6))
-            segments.append(Segment(start, end, " ".join(text.split())))
+            if text.strip():
+                segments.append(Segment(start, end, " ".join(html.unescape(text).split())))
     return segments if valid_segments(segments) else []
+
+
+def read_caption(platforms, tracks, cancel):
+    failed = False
+    for track in tracks:
+        if cancel():
+            raise Cancelled
+        try:
+            body = platforms.subtitle_body(track)
+            if track.get("ext") == "json3":
+                events = json.loads(body).get("events", []) if body else []
+                segments = []
+                for event in events:
+                    text = " ".join("".join(part.get("utf8", "") for part in event.get("segs", ())).split())
+                    if text and "tStartMs" in event and event.get("dDurationMs", 0) > 0:
+                        start = event["tStartMs"] / 1000
+                        segments.append(Segment(start, start + event["dDurationMs"] / 1000, text))
+                segments = segments if valid_segments(segments) else []
+            else:
+                segments = parse_subtitle(body)
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
+            failed = True
+            continue
+        if segments:
+            return segments, failed
+        failed = True
+    return [], failed
 
 
 def valid_segments(segments):
@@ -140,7 +171,7 @@ def model_access(lock, stage, report, cancel):
 
 
 class Transcriber:
-    def __init__(self, models):
+    def __init__(self, models, *, cpu_threads=None, num_workers=MAX_PARALLEL):
         self.models = models
         self.model = None
         self.name = None
@@ -148,6 +179,8 @@ class Transcriber:
         self._model_lock = threading.Lock()
         self._download_locks = {name: threading.Lock() for name in MODEL_SIZES}
         self._text_lock = threading.Lock()
+        self.cpu_threads = cpu_threads
+        self.num_workers = num_workers
 
     def normalize(self, segments):
         with self._text_lock:
@@ -164,9 +197,9 @@ class Transcriber:
                     return self.model
                 self.name, self.model = None, None
                 report("loading", None)
-                cpu_threads = max(1, min(4, (os.cpu_count() or 1) // MAX_PARALLEL))
+                cpu_threads = self.cpu_threads or max(1, min(4, (os.cpu_count() or 1) // MAX_PARALLEL))
                 self.model = WhisperModel(str(path), device="cpu", compute_type="int8", local_files_only=True,
-                                          num_workers=MAX_PARALLEL, cpu_threads=cpu_threads)
+                                          num_workers=self.num_workers, cpu_threads=cpu_threads)
                 self.name = name
                 return self.model
         except Cancelled:
@@ -219,15 +252,15 @@ class Transcriber:
                     raise
         raise MediaError("model")
 
-    def transcribe(self, path, name, report, cancel):
+    def transcribe(self, path, name, report, cancel, *, language="zh"):
         model = self.read_model(name, report, cancel)
         report("transcribing", None)
         segments = []
         try:
             generated, info = model.transcribe(
-                str(path), language="zh", beam_size=5, vad_filter=True,
+                str(path), language=language, beam_size=5, vad_filter=True,
                 vad_parameters={"min_silence_duration_ms": 500},
-                initial_prompt="以下是普通话口播内容，请输出简体中文，并加上正确的标点符号。",
+                initial_prompt="以下是普通话口播内容，请输出简体中文，并加上正确的标点符号。" if language == "zh" else None,
                 condition_on_previous_text=False,
             )
             for seg in generated:
@@ -248,7 +281,7 @@ class Transcriber:
         return self.normalize(segments)
 
 
-def prepare_audio(ffmpeg, sources, destination, duration, report, cancel):
+def prepare_audio(ffmpeg, sources, destination, duration, report, cancel, *, session=None):
     if not sources:
         raise MediaError("no_audio")
     last = "decode"
@@ -258,7 +291,7 @@ def prepare_audio(ffmpeg, sources, destination, duration, report, cancel):
             raise Cancelled
         try:
             report("audio", None)
-            stream_audio(ffmpeg, source, destination, duration, report, cancel)
+            stream_audio(ffmpeg, source, destination, duration, report, cancel, session=session)
             return
         except MediaError as exc:
             destination.unlink(missing_ok=True)
@@ -266,12 +299,12 @@ def prepare_audio(ffmpeg, sources, destination, duration, report, cancel):
     raise MediaError(last)
 
 
-def stream_audio(ffmpeg, source, destination, duration, report, cancel):
+def stream_audio(ffmpeg, source, destination, duration, report, cancel, *, session=None):
     headers = {name: value for name, value in source.headers.items()
                if name.lower() in {"referer", "user-agent", "origin"}
                and "\r" not in str(value) and "\n" not in str(value)}
     try:
-        with requests.get(source.url, headers=headers, stream=True, timeout=(7, 12)) as response:
+        with (session or requests).get(source.url, headers=headers, stream=True, timeout=(7, 12)) as response:
             if response.status_code in (401, 403):
                 raise MediaError("restricted")
             if response.status_code in (404, 410):
@@ -283,9 +316,10 @@ def stream_audio(ffmpeg, source, destination, duration, report, cancel):
 
 
 def pipe_audio(ffmpeg, response, destination, duration, report, cancel):
+    codec = (["-c:a", "libmp3lame", "-q:a", "2"] if destination.suffix == ".mp3"
+             else ["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
     command = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
-               "-map", "0:a:0", "-vn", "-sn", "-dn", "-ar", "16000", "-ac", "1",
-               "-c:a", "pcm_s16le", "-progress", "pipe:1", "-y", str(destination)]
+               "-map", "0:a:0", "-vn", "-sn", "-dn", *codec, "-progress", "pipe:1", "-y", str(destination)]
     messages = queue.Queue()
     errors = collections.deque(maxlen=10)
     feed_errors = []
@@ -369,22 +403,28 @@ def process_media(platforms, transcriber, ffmpeg, media, options, temp, report, 
 
     force = options.get("force_audio", False)
     report("audio" if force else "subtitle", None)
+    if media.source == "YouTube":
+        from downloads import fetch_youtube
+        from youtube import caption_tracks, youtube_info
+
+        if not force:
+            info, _ = youtube_info(platforms, media.ref, cancel, captions=True)
+            segments, _ = read_caption(platforms, caption_tracks(info), cancel)
+            if segments:
+                return result_payload(transcriber.normalize(segments), "平台字幕")
+        with tempfile.TemporaryDirectory(prefix="youtube-audio-", dir=temp) as scratch:
+            audio = fetch_youtube(platforms, ffmpeg, media, "source_audio", "best", Path(scratch), report, cancel)
+            return result_payload(transcriber.transcribe(audio, options["model"], report, cancel, language=None), "语音转写")
     adapter = platforms.bilibili if media.source == "B 站" else platforms.douyin
     tracks, sources, duration = adapter(media, force)
-    for track in tracks:
-        if cancel():
-            raise Cancelled
-        try:
-            segments = parse_subtitle(platforms.subtitle_body(track))
-        except (requests.RequestException, ValueError, TypeError):
-            continue
-        if segments:
-            return result_payload(transcriber.normalize(segments), "平台字幕")
+    segments, _ = read_caption(platforms, tracks, cancel)
+    if segments:
+        return result_payload(transcriber.normalize(segments), "平台字幕")
     if not ffmpeg:
         raise MediaError("decode", "找不到随应用安装的 FFmpeg，请重新安装片语。")
     with tempfile.TemporaryDirectory(prefix="audio-", dir=temp) as scratch:
         audio = Path(scratch) / "source.wav"
-        prepare_audio(ffmpeg, sources, audio, duration, report, cancel)
+        prepare_audio(ffmpeg, sources, audio, duration, report, cancel, session=platforms.session)
         return result_payload(transcriber.transcribe(audio, options["model"], report, cancel), "语音转写")
 
 
@@ -436,10 +476,60 @@ def published(destination, files):
         return False
 
 
-def export_result(root, title, suffix, files, reserved, remember):
+def export_result(root, title, suffix, files, reserved, remember, save_mode="folder"):
+    if save_mode not in SAVE_MODES:
+        raise ValueError("请选择可用的保存方式。")
     root = check_output(root)
     with EXPORT_LOCK:
+        if save_mode == "flat":
+            return publish_flat_export(root, title, suffix, files, reserved, remember)
         return publish_export(root, title, suffix, files, reserved, remember)
+
+
+def publish_flat_export(root, title, suffix, files, reserved, remember):
+    extensions = {Path(filename).suffix: body for filename, body in files.items()}
+
+    def paths(stem):
+        return {root / (stem + extension): body for extension, body in extensions.items()}
+
+    destination = None
+    reuse = False
+    if reserved:
+        existing = Path(reserved)
+        if existing.parent == root and existing.suffix in extensions:
+            try:
+                # A retry can complete an interrupted pair without duplicating a valid file.
+                if all(not path.exists() or (path.is_file() and path.read_text(encoding="utf-8-sig") == body)
+                       for path, body in paths(existing.stem).items()):
+                    destination = existing
+                    reuse = True
+            except (OSError, UnicodeError):
+                pass
+    if destination is None:
+        name = safe_name(title)
+        stem = name
+        number = 1
+        # Reserve a common stem for TXT and SRT, including when only one is requested.
+        while any((root / (stem + extension)).exists() for extension in (".txt", ".srt")):
+            tag = safe_name(suffix) + (f" {number}" if number > 1 else "")
+            stem = f"{name}（{tag}）"
+            number += 1
+        destination = next(iter(paths(stem)))
+    remember(str(destination))
+    created = []
+    try:
+        for path, body in paths(destination.stem).items():
+            if reuse and path.is_file() and path.read_text(encoding="utf-8-sig") == body:
+                continue
+            # Exclusive creation also protects files created outside this application.
+            with path.open("x", encoding="utf-8-sig") as output:
+                created.append(path)
+                output.write(body)
+    except Exception:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
+    return str(destination)
 
 
 def publish_export(root, title, suffix, files, reserved, remember):

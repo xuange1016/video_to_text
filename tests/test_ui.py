@@ -190,6 +190,104 @@ def test_click_through_import_selection_and_export(tmp_path, monkeypatch):
     app.processEvents()
 
 
+def test_flat_save_mode_settings_batch_queue_and_open_folder(tmp_path, monkeypatch):
+    app = QGuiApplication.instance() or QGuiApplication([])
+    controller = Controller(tmp_path)
+    root = tmp_path / "集中导出"
+    controller.saveSettings(str(root), "small", "both")
+    sources = [tmp_path / str(number) / "同名文案.mp4" for number in range(2)]
+    for source in sources:
+        source.parent.mkdir()
+        source.touch()
+    monkeypatch.setattr(controller.platforms, "duration", lambda *_: 2)
+    monkeypatch.setattr(controller.transcriber, "transcribe",
+                        lambda *_: [Segment(0, 2, "集中保存流程测试。")])
+    engine = QQmlApplicationEngine()
+    warnings = []
+    engine.warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))
+    engine.rootContext().setContextProperty("appState", controller)
+    engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/Main.qml")))
+    window = engine.rootObjects()[0]
+
+    def find(name):
+        def scan(item):
+            if item.objectName() == name:
+                return item
+            return next((match for child in item.childItems() if (match := scan(child))), None)
+        return window.findChild(QObject, name) or scan(window.contentItem())
+
+    def click(name):
+        QTest.qWait(60)
+        control = find(name)
+        assert control and control.property("visible") and control.property("enabled"), name
+        point = control.mapToScene(QPointF(control.width() / 2, control.height() / 2)).toPoint()
+        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+
+    def wait(predicate):
+        for _ in range(160):
+            if predicate():
+                return
+            QTest.qWait(25)
+        raise AssertionError("flat-save desktop transition timed out")
+
+    def snapshot(name):
+        if directory := os.environ.get("PIANYU_TEST_SCREENSHOTS"):
+            Path(directory).mkdir(parents=True, exist_ok=True)
+            assert window.grabWindow().save(str(Path(directory) / name))
+
+    try:
+        wait(lambda: controller.folderCheck["status"] == "valid")
+        click("navSettings")
+        click("defaultSaveMode")
+        QTest.keyClick(window, Qt.Key_Down)
+        QTest.keyClick(window, Qt.Key_Return)
+        assert find("defaultSaveMode").property("currentIndex") == 1
+        click("saveSettings")
+        wait(lambda: controller.settings["save_mode"] == "flat")
+        assert controller.store.settings({})["save_mode"] == "flat"
+        snapshot("flat-01-settings.png")
+        click("navWork")
+        find("sourceInput").setProperty("text", "\n".join(map(str, sources)))
+        click("resolveMaterials")
+        wait(lambda: controller.stage == 2)
+        assert find("batchSaveMode").property("currentIndex") == 1
+        # This batch can retain the original layout despite a flat default.
+        find("batchSaveMode").setProperty("currentIndex", 0)
+        click("selectAllMaterials")
+        snapshot("flat-02-batch-choice.png")
+        click("submitBatch")
+        wait(lambda: len(controller.waitingJobs) == 2)
+        assert all(job["save_mode"] == "folder" for job in controller.waitingJobs)
+        chosen = controller.waitingJobs[0]
+        click(f"editWaiting_{chosen['id']}")
+        find("editSaveMode").setProperty("currentIndex", 1)
+        click("saveWaiting")
+        assert [job["save_mode"] for job in controller.waitingJobs] == ["flat", "folder"]
+        click("selectAllWaiting")
+        click("bulkEditWaiting")
+        find("bulkSaveMode").setProperty("currentIndex", 2)
+        snapshot("flat-03-bulk-choice.png")
+        click("applyBulkWaiting")
+        assert all(job["save_mode"] == "flat" for job in controller.waitingJobs)
+        click("startAllWaiting")
+        wait(lambda: not controller.running and not controller.waitingJobs)
+        assert len(list(root.iterdir())) == 4
+        assert all(path.is_file() for path in root.iterdir())
+        controller.viewBatch(chosen["batch"])
+        controller.openJob(chosen["id"])
+        window.setProperty("page", "result")
+        opened = []
+        monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(Path(url.toLocalFile())) or True)
+        click("openResultFolder")
+        assert opened == [root]
+        snapshot("flat-04-result.png")
+        assert not warnings, warnings
+    finally:
+        controller._pool.shutdown(wait=True)
+        window.close()
+        app.processEvents()
+
+
 def test_drag_drop_bulk_waiting_and_video_result(tmp_path, monkeypatch):
     app = QGuiApplication.instance() or QGuiApplication([])
     controller = Controller(tmp_path)
@@ -202,7 +300,7 @@ def test_drag_drop_bulk_waiting_and_video_result(tmp_path, monkeypatch):
     remote_one = Media("bilibili:BVtest:1", "B 站", "远程视频一", "https://www.bilibili.com/video/BVtest/")
     remote_two = Media("douyin:12345", "抖音", "远程视频二", "https://www.douyin.com/video/12345")
     local_media = Media("local:" + str(local_file), "本地文件", "拖入的本地视频", str(local_file))
-    monkeypatch.setattr(controller.platforms, "resolve", lambda *_: ([remote_one, remote_two, local_media], 0))
+    monkeypatch.setattr(controller.platforms, "resolve", lambda *_, **_kw: ([remote_one, remote_two, local_media], 0))
     engine = QQmlApplicationEngine()
     warnings = []
     engine.warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))

@@ -17,7 +17,8 @@ from PySide6.QtCore import Property, QLockFile, QObject, QStandardPaths, QTimer,
 from PySide6.QtGui import QDesktopServices, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
-from engine import MAX_PARALLEL, MODEL_SIZES, check_output, model_path, output_path, result_text, timestamp, Transcriber
+from downloads import DOWNLOAD_FILES
+from engine import MAX_PARALLEL, MODEL_SIZES, SAVE_MODES, check_output, model_path, output_path, result_text, timestamp, Transcriber
 from platforms import Cancelled, EXTENSIONS, Media, MESSAGES, Platforms
 from storage import KIND_LABELS, Store, compact_title, run_batch
 
@@ -53,6 +54,7 @@ class Controller(QObject):
     _folderFinished = Signal(str, object, str)
     _smallProgress = Signal(object)
     _smallFinished = Signal(str)
+    _parseProgress = Signal(str, int, int, int, str)
 
     def __init__(self, data):
         super().__init__()
@@ -69,6 +71,7 @@ class Controller(QObject):
         documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         self._settings = self.store.settings({"root": str(Path(documents) / "片语导出"),
                                               "model": "medium", "format": "both", "parallelism": 1,
+                                              "save_mode": "folder",
                                               "reducedMotion": False})
         self._folder_check = {"path": "", "status": "idle", "message": ""}
         self._small_download = {"status": "idle", "progress": None, "message": ""}
@@ -82,6 +85,7 @@ class Controller(QObject):
         self._import_states = {}
         self._import_generations = {"transcribe": 0, "download": 0}
         self._resolving_kind = ""
+        self._parse_progress = {"loaded": 0, "total": None, "title": "", "message": ""}
         self._batch = 0
         self._job = 0
         self._task = ""
@@ -115,6 +119,7 @@ class Controller(QObject):
         self._folderFinished.connect(self.folder_finished)
         self._smallProgress.connect(self.small_progress)
         self._smallFinished.connect(self.small_finished)
+        self._parseProgress.connect(self.update_parse_progress)
 
     @Property("QVariantMap", notify=stateChanged)
     def settings(self):
@@ -156,6 +161,26 @@ class Controller(QObject):
     @Property(str, notify=stateChanged)
     def resolvingKind(self):
         return self._resolving_kind
+
+    @Property("QVariantMap", notify=stateChanged)
+    def parseProgress(self):
+        return self._parse_progress
+
+    @Property(int, notify=stateChanged)
+    def collectionCount(self):
+        return len({item.collection_key for item in self._inputs if item.collection_key})
+
+    @Property(int, notify=stateChanged)
+    def collectionUsableCount(self):
+        return sum(bool(item.collection_key) and self.import_usable(item) for item in self._inputs)
+
+    @Slot(str, int, int, int, str)
+    def update_parse_progress(self, origin, generation, loaded, total, title):
+        if origin != self._resolving_kind or generation != self._import_generations[origin]:
+            return
+        self._parse_progress = {"loaded": loaded, "total": total or None, "title": title,
+                                "message": f"正在解析《{title}》：已读取 {loaded}" + (f" / {total}" if total else " 条")}
+        self.stateChanged.emit()
 
     @Slot(str)
     def activateImport(self, kind):
@@ -312,9 +337,12 @@ class Controller(QObject):
         generation = self._import_generations[origin]
         self._inputs, self._checked, self._duplicates, self._stage = [], set(), 0, 1
         self._resolving_kind = origin
+        self._parse_progress = {"loaded": 0, "total": None, "title": "", "message": "正在解析素材或合集目录"}
 
         def resolve():
-            items, duplicates = self.platforms.resolve(text, folders, self._parse_stop.is_set)
+            def progress(loaded, total, title):
+                self._parseProgress.emit(origin, generation, int(loaded), int(total or 0), str(title)[:200])
+            items, duplicates = self.platforms.resolve(text, folders, self._parse_stop.is_set, progress=progress)
             return origin, generation, items, duplicates
 
         self.start("resolve", resolve)
@@ -330,6 +358,13 @@ class Controller(QObject):
         available = {m.key for m in self._inputs if self.import_usable(m)}
         self._checked = set() if self._checked == available else available
         self.stateChanged.emit()
+
+    @Slot()
+    def cancelParse(self):
+        if self._resolving_kind:
+            self._parse_stop.set()
+            self._parse_progress = self._parse_progress | {"message": "正在停止合集解析…"}
+            self.stateChanged.emit()
 
     @Slot()
     def back(self):
@@ -348,18 +383,21 @@ class Controller(QObject):
             self.stateChanged.emit()
 
     @staticmethod
-    def options(root, model, formats):
+    def options(root, model, formats, save_mode="folder"):
         if model not in MODEL_SIZES or formats not in {"txt", "srt", "both"} or not root.strip():
             raise ValueError("请填写保存目录，并选择模型和格式。")
-        return {"root": str(output_path(root)), "model": model, "format": formats}
+        if save_mode not in SAVE_MODES:
+            raise ValueError("请选择可用的保存方式。")
+        return {"root": str(output_path(root)), "model": model, "format": formats, "save_mode": save_mode}
 
     @Slot(str, str, str)
     @Slot(str, str, str, int)
-    def saveSettings(self, root, model, formats, parallelism=None):
+    @Slot(str, str, str, int, str)
+    def saveSettings(self, root, model, formats, parallelism=None, save_mode=None):
         if self._folder_check["status"] == "checking":
             return
         try:
-            options = self.options(root, model, formats)
+            options = self.options(root, model, formats, save_mode or self._settings["save_mode"])
             parallelism = self._settings["parallelism"] if parallelism is None else parallelism
             if not 1 <= parallelism <= MAX_PARALLEL:
                 raise ValueError(f"同时处理数应为 1 至 {MAX_PARALLEL}。")
@@ -491,16 +529,18 @@ class Controller(QObject):
         self.maybe_quit()
 
     @Slot(str, str, str)
-    def submit(self, root, model, formats):
-        batch = self.create_selection(root, model, formats, waiting=False)
+    @Slot(str, str, str, str)
+    def submit(self, root, model, formats, save_mode=None):
+        batch = self.create_selection(root, model, formats, waiting=False, save_mode=save_mode)
         if batch:
             self.openBatch(batch)
             self.schedule(self.store.jobs_to_run(batch))
 
     @Slot(str, str, str, result=bool)
     @Slot(str, str, str, str, str, result=bool)
-    def enqueue(self, root, model, formats, kind="transcribe", quality="720"):
-        batch = self.create_selection(root, model, formats, waiting=True, kind=kind, quality=quality)
+    @Slot(str, str, str, str, str, str, result=bool)
+    def enqueue(self, root, model, formats, kind="transcribe", quality="720", save_mode=None):
+        batch = self.create_selection(root, model, formats, waiting=True, kind=kind, quality=quality, save_mode=save_mode)
         if not batch:
             return False
         self.newBatch()
@@ -508,11 +548,12 @@ class Controller(QObject):
         return True
 
     @Slot(str, str, bool, result=int)
-    def enqueueDownloads(self, root, quality, start_immediately):
+    @Slot(str, str, bool, str, result=int)
+    def enqueueDownloads(self, root, quality, start_immediately, download_mode="video"):
         if self._import_kind != "download":
             return 0
         batch = self.create_selection(root, self._settings["model"], self._settings["format"], waiting=True,
-                                      kind="download", quality=quality)
+                                      kind="download", quality=quality, download_mode=download_mode)
         if not batch:
             return 0
         self._checked.clear()
@@ -524,19 +565,45 @@ class Controller(QObject):
         self.feedback.emit("已开始本次下载。" if start_immediately else "已加入下载队列。")
         return batch
 
-    def create_selection(self, root, model, formats, *, waiting, kind="transcribe", quality="720"):
+    @Slot(str, str, str, str, str, result=int)
+    @Slot(str, str, str, str, str, str, result=int)
+    @Slot(str, str, str, str, str, str, str, result=int)
+    def enqueueCollections(self, root, model, formats, kind, quality, save_mode=None, download_mode="video"):
+        if kind != self._import_kind or kind not in KIND_LABELS or (self._task and self._resolving_kind == kind):
+            return 0
+        previous = self._checked.copy()
+        selected = {item.key for item in self._inputs if item.collection_key and self.import_usable(item)}
+        self._checked = selected
+        batch = self.create_selection(root, model, formats, waiting=True, kind=kind, quality=quality,
+                                      save_mode=save_mode, download_mode=download_mode)
+        if not batch:
+            self._checked = previous
+            self.stateChanged.emit()
+            return 0
+        self._checked = previous - selected
+        self.viewBatch(batch)
+        self.schedule(self.store.release_waiting_batch(batch))
+        self.stateChanged.emit()
+        self.feedback.emit("已开始处理所选合集中的可用素材。")
+        return batch
+
+    def create_selection(self, root, model, formats, *, waiting, kind="transcribe", quality="720", save_mode=None,
+                         download_mode="video"):
         items = [m for m in self._inputs if m.key in self._checked and not m.error
                  and (kind != "download" or m.source != "本地文件")]
         if not items or self._exit or (self._task and self._resolving_kind == self._import_kind):
             return None
         try:
-            options = self.options(root, model, formats)
-            if kind not in KIND_LABELS or quality not in {"720", "1080", "best"}:
-                raise ValueError("请选择任务类型和视频清晰度。")
+            options = self.options(root, model, formats, save_mode or self._settings["save_mode"])
+            if kind not in KIND_LABELS or quality not in {"720", "1080", "best"} or download_mode not in DOWNLOAD_FILES:
+                raise ValueError("请选择有效的任务类型、下载格式和视频清晰度。")
             options.update(kind=kind, quality=quality)
+            if kind == "download":
+                options["download_mode"] = download_mode
             if waiting:
-                current = {(row["key"], row["kind"]) for row in self.store.waiting_jobs() + self.store.active_jobs()}
-                items = [media for media in items if (media.key, kind) not in current]
+                current = {(row["key"], row["kind"], row["downloadMode"])
+                           for row in self.store.waiting_jobs() + self.store.active_jobs()}
+                items = [media for media in items if (media.key, kind, download_mode) not in current]
                 if not items:
                     self.feedback.emit("所选素材已在任务队列中。")
                     return None
@@ -547,9 +614,16 @@ class Controller(QObject):
 
     @Slot(int, str, str, str, str, result=bool)
     @Slot(int, str, str, str, str, str, result=bool)
-    def editWaiting(self, job, alias, root, model, formats, quality="720"):
+    @Slot(int, str, str, str, str, str, str, result=bool)
+    def editWaiting(self, job, alias, root, model, formats, quality="720", save_mode=None):
         try:
             options = self.options(root, model, formats)
+            if save_mode is None:
+                options.pop("save_mode")
+            elif save_mode in SAVE_MODES:
+                options["save_mode"] = save_mode
+            else:
+                raise ValueError("请选择可用的保存方式。")
             if quality not in {"720", "1080", "best"}:
                 raise ValueError("请选择可用的视频清晰度。")
             options["quality"] = quality
@@ -562,7 +636,8 @@ class Controller(QObject):
         return updated
 
     @Slot("QVariantList", str, str, str, str, result=int)
-    def bulkEditWaiting(self, jobs, root, model, formats, quality):
+    @Slot("QVariantList", str, str, str, str, str, result=int)
+    def bulkEditWaiting(self, jobs, root, model, formats, quality, save_mode=""):
         try:
             patch = {}
             if root.strip():
@@ -579,6 +654,10 @@ class Controller(QObject):
                 if quality not in {"720", "1080", "best"}:
                     raise ValueError("请选择可用的视频清晰度。")
                 patch["quality"] = quality
+            if save_mode:
+                if save_mode not in SAVE_MODES:
+                    raise ValueError("请选择可用的保存方式。")
+                patch["save_mode"] = save_mode
             if not patch:
                 raise ValueError("请先选择需要调整的配置。")
             ids = sorted({int(job) for job in jobs if int(job) > 0})
@@ -705,6 +784,8 @@ class Controller(QObject):
     def openFolder(self, path):
         try:
             folder = output_path(path)
+            if folder.is_file():
+                folder = folder.parent
             if folder.is_dir() and QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
                 return
         except (ValueError, OSError):
@@ -716,9 +797,10 @@ class Controller(QObject):
         record = self.store.item(job)
         if not record or record["status"] != "done" or json.loads(record["options"]).get("kind") != "download":
             return
-        target = Path(record["destination"]) / "视频.mp4"
+        options = json.loads(record["options"])
+        target = Path(record["destination"]) / DOWNLOAD_FILES[options.get("download_mode", "video")]
         if not target.is_file() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
-            self.feedback.emit("无法打开视频。请检查文件或选择可播放该格式的播放器。")
+            self.feedback.emit("无法打开下载文件。请检查文件和系统的默认打开方式。")
 
     def start(self, kind, work):
         if self._task or self._exit:
@@ -887,13 +969,18 @@ class Controller(QObject):
             selected = next((m for m in jobs if m["hasResult"]), jobs[0])
             self._job = selected["id"]
         detail = dict(selected or {})
+        if selected and selected["destination"]:
+            detail["outputFolder"] = str(Path(selected["destination"]).parent) if (
+                selected["kind"] == "transcribe" and selected["save_mode"] == "flat"
+            ) else selected["destination"]
         if selected and selected["hasResult"]:
             if selected["kind"] == "download":
                 record = json.loads(self.store.item(self._job)["result"])
-                detail.update(resultType="video", videoInfo=record, videoSize=record.get("bytes", 0),
+                filename = DOWNLOAD_FILES[selected["downloadMode"]]
+                detail.update(resultType=selected["downloadMode"], videoInfo=record, videoSize=record.get("bytes", 0),
                               duration=record.get("duration") or selected["duration"],
                               videoWidth=record.get("width", 0), videoHeight=record.get("height", 0),
-                              outputFile=str(Path(selected["destination"]) / "视频.mp4") if selected["status"] == "done" else "")
+                              outputFile=str(Path(selected["destination"]) / filename) if selected["status"] == "done" else "")
             elif self._detail.get("id") == self._job and "text" in self._detail:
                 detail.update({key: self._detail[key] for key in ("transcriptSource", "text", "timeline")})
             else:
